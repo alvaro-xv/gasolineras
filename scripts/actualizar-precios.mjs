@@ -14,7 +14,14 @@ async function leerJson(ruta, porDefecto) {
   }
 }
 
-const estaciones = await descargarEstaciones();
+let estaciones;
+try {
+  estaciones = await descargarEstaciones();
+} catch (error) {
+  // El Ministerio está caído: se conservan los datos anteriores y no se marca el job como fallido
+  console.log(`::warning::No se pudieron actualizar los precios: ${error.message}. Se mantienen los datos anteriores.`);
+  process.exit(0);
+}
 const brandsSet = new Set(estaciones.map((s) => s.rotulo));
 
 // Corregir ubicaciones que el Ministerio tiene desplazadas
