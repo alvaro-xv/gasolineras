@@ -3,16 +3,52 @@
 const URL_MINETUR =
   "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/";
 
+const REINTENTOS = 5;                 // intentos totales
+const ESPERA_BASE_MS = 15000;         // 15 s, 30 s, 60 s, 120 s entre intentos
+const ESTADOS_REINTENTABLES = new Set([429, 500, 502, 503, 504]);
+
 function parsePrice(val) {
   if (!val) return null;
   const num = parseFloat(String(val).replace(",", "."));
   return Number.isNaN(num) ? null : num;
 }
 
+const dormir = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function descargarJson() {
+  let ultimoError;
+  for (let intento = 1; intento <= REINTENTOS; intento++) {
+    try {
+      const response = await fetch(URL_MINETUR, {
+        signal: AbortSignal.timeout(120000),
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "Mozilla/5.0 (compatible; mapfuel-actualizador/1.0)",
+        },
+      });
+      if (response.ok) return await response.json();
+
+      ultimoError = new Error(`El Ministerio respondió ${response.status}`);
+      // Errores no reintentables (400, 403, 404...): no tiene sentido insistir
+      if (!ESTADOS_REINTENTABLES.has(response.status)) throw ultimoError;
+    } catch (error) {
+      ultimoError = error;
+      if (error.noReintentar) throw error;
+    }
+
+    if (intento < REINTENTOS) {
+      const espera = ESPERA_BASE_MS * 2 ** (intento - 1);
+      console.warn(
+        `Intento ${intento}/${REINTENTOS} fallido (${ultimoError.message}). Reintentando en ${espera / 1000} s...`
+      );
+      await dormir(espera);
+    }
+  }
+  throw new Error(`${ultimoError.message} (tras ${REINTENTOS} intentos)`);
+}
+
 export async function descargarEstaciones() {
-  const response = await fetch(URL_MINETUR, { signal: AbortSignal.timeout(120000) });
-  if (!response.ok) throw new Error(`El Ministerio respondió ${response.status}`);
-  const raw = await response.json();
+  const raw = await descargarJson();
 
   const estaciones = raw.ListaEESSPrecio.map((station) => ({
     id: station["IDEESS"],
