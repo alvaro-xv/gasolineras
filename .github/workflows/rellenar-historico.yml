@@ -1,0 +1,32 @@
+name: Rellenar histórico de precios
+
+on:
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: "Cuántos días hacia atrás revisar"
+        default: "14"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos
+  cancel-in-progress: false
+
+jobs:
+  rellenar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Rellenar días que faltan
+        run: node scripts/rellenar-historico.mjs "${{ inputs.dias }}"
+      - name: Guardar cambios
+        run: |
+          git config user.name "actualizador-precios"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/historico.json
+          git diff --cached --quiet || (git commit -m "Rellena días que faltan en el histórico" && git pull --rebase && git push)
