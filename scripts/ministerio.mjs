@@ -1,11 +1,13 @@
 // Descarga y normaliza las gasolineras del Ministerio (compartido por los scripts)
 
-const URL_MINETUR =
-  "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/";
+// Se prueban en orden. La primera es la dirección nueva del servicio.
+const URLS_MINISTERIO = [
+  "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/",
+  "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
+];
 
-const REINTENTOS = 5;                 // intentos totales
-const ESPERA_BASE_MS = 15000;         // 15 s, 30 s, 60 s, 120 s entre intentos
-const ESTADOS_REINTENTABLES = new Set([429, 500, 502, 503, 504]);
+const RONDAS = 3;              // veces que se recorre la lista completa de URLs
+const ESPERA_BASE_MS = 20000;  // 20 s, 40 s entre rondas
 
 function parsePrice(val) {
   if (!val) return null;
@@ -15,36 +17,45 @@ function parsePrice(val) {
 
 const dormir = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function descargarDe(url) {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(120000),
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "Mozilla/5.0 (compatible; mapfuel-actualizador/1.0)",
+    },
+  });
+  if (!response.ok) throw new Error(`respondió ${response.status}`);
+
+  const raw = await response.json();
+  if (!raw || !Array.isArray(raw.ListaEESSPrecio)) {
+    const claves = raw && typeof raw === "object" ? Object.keys(raw).join(", ") : typeof raw;
+    throw new Error(`formato inesperado (claves recibidas: ${claves})`);
+  }
+  return raw;
+}
+
 async function descargarJson() {
-  let ultimoError;
-  for (let intento = 1; intento <= REINTENTOS; intento++) {
-    try {
-      const response = await fetch(URL_MINETUR, {
-        signal: AbortSignal.timeout(120000),
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "Mozilla/5.0 (compatible; mapfuel-actualizador/1.0)",
-        },
-      });
-      if (response.ok) return await response.json();
-
-      ultimoError = new Error(`El Ministerio respondió ${response.status}`);
-      // Errores no reintentables (400, 403, 404...): no tiene sentido insistir
-      if (!ESTADOS_REINTENTABLES.has(response.status)) throw ultimoError;
-    } catch (error) {
-      ultimoError = error;
-      if (error.noReintentar) throw error;
+  const errores = [];
+  for (let ronda = 1; ronda <= RONDAS; ronda++) {
+    for (const url of URLS_MINISTERIO) {
+      const host = new URL(url).host;
+      try {
+        const raw = await descargarDe(url);
+        console.log(`Datos descargados de ${host} (ronda ${ronda})`);
+        return raw;
+      } catch (error) {
+        errores.push(`${host}: ${error.message}`);
+        console.warn(`Ronda ${ronda}/${RONDAS} - ${host}: ${error.message}`);
+      }
     }
-
-    if (intento < REINTENTOS) {
-      const espera = ESPERA_BASE_MS * 2 ** (intento - 1);
-      console.warn(
-        `Intento ${intento}/${REINTENTOS} fallido (${ultimoError.message}). Reintentando en ${espera / 1000} s...`
-      );
+    if (ronda < RONDAS) {
+      const espera = ESPERA_BASE_MS * ronda;
+      console.warn(`Reintentando en ${espera / 1000} s...`);
       await dormir(espera);
     }
   }
-  throw new Error(`${ultimoError.message} (tras ${REINTENTOS} intentos)`);
+  throw new Error(`Ninguna URL del Ministerio ha funcionado. Últimos errores: ${errores.slice(-2).join(" | ")}`);
 }
 
 export async function descargarEstaciones() {
