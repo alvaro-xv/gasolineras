@@ -14,12 +14,23 @@ async function leerJson(ruta, porDefecto) {
   }
 }
 
+const UMBRAL_HORAS = 24; // a partir de aquí el job falla y GitHub te avisa
+
 let estaciones;
 try {
   estaciones = await descargarEstaciones();
 } catch (error) {
-  // El Ministerio está caído: se conservan los datos anteriores y no se marca el job como fallido
-  console.log(`::warning::No se pudieron actualizar los precios: ${error.message}. Se mantienen los datos anteriores.`);
+  const previo = await leerJson(SALIDA, null);
+  const horas = previo?.fechaActualizacion
+    ? (Date.now() - new Date(previo.fechaActualizacion).getTime()) / 36e5
+    : Infinity;
+  const antiguedad = Number.isFinite(horas) ? `${Math.round(horas)} h` : "antigüedad desconocida";
+  const mensaje = `No se pudieron actualizar los precios: ${error.message}. Datos de hace ${antiguedad}.`;
+  if (horas > UMBRAL_HORAS) {
+    console.log(`::error::${mensaje} Supera ${UMBRAL_HORAS} h sin actualizar.`);
+    process.exit(1);
+  }
+  console.log(`::warning::${mensaje} Se mantienen los datos anteriores.`);
   process.exit(0);
 }
 const brandsSet = new Set(estaciones.map((s) => s.rotulo));
