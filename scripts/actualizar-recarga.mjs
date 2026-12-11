@@ -93,6 +93,8 @@ async function descargarTodo(ruta, procesar) {
 }
 
 // ---------- Tarifas: precio de la energía vigente hoy, en €/kWh con IVA ----------
+// Precio máximo creíble de la energía (€/kWh). Un conector figuraba con 38,5 €/kWh: error del operador.
+const PRECIO_MAX_KWH = 2;
 const tarifas = new Map(); // connector_id -> { precio, min, fijo, tiempo }
 
 function resumirTarifas(tarifasConector) {
@@ -112,7 +114,7 @@ function resumirTarifas(tarifasConector) {
         if (!Number.isFinite(base)) continue;
         const iva = Number(c.vat); // el precio de la API es sin IVA
         const precio = base * (1 + (Number.isFinite(iva) ? iva : 0) / 100);
-        if (c.type === "ENERGY") energia.push(precio);
+        if (c.type === "ENERGY" && precio <= PRECIO_MAX_KWH) energia.push(precio); // descarta errores de datos
         else if (c.type === "FLAT") fijo = Math.max(fijo, precio);
         else if (c.type === "TIME" && precio > 0) tiempo = true;
       }
@@ -135,7 +137,7 @@ const estaciones = new Map();
 function limpiaOperador(nombre) {
   return (
     String(nombre || "")
-      .replace(/[\s,]+(S\.?\s?L\.?\s?U?\.?|S\.?\s?A\.?\s?U?\.?)$/i, "")
+      .replace(/[\s,]+(S\.?\s?R\.?\s?L\.?|S\.?\s?L\.?\s?U?\.?|S\.?\s?A\.?\s?U?\.?)$/i, "")
       .replace(/\s+/g, " ")
       .trim()
       .toUpperCase() || "OTRO"
