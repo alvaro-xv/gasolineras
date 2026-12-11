@@ -384,6 +384,10 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
 }
 .price b { font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
 .price.selected { background: rgba(10, 132, 255, 0.22); }
+.price small { font-size: 11px; color: var(--muted); font-weight: 500; line-height: 1.3; }
+.price .na { font-size: 13px; color: var(--muted); font-weight: 600; }
+.price .free { color: var(--green); }
+#modalNote { margin: 12px 2px 0; }
 .links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
 .links a {
   text-align: center;
@@ -505,8 +509,16 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
       <span class="caret" aria-hidden="true">▼</span>
     </label>
     <label class="ctl">
-      <span class="icon" aria-hidden="true">⛽</span>
+      <span class="icon" aria-hidden="true" id="brandIcon">⛽</span>
       <select id="brandSelect" aria-label="Marca"></select>
+      <span class="caret" aria-hidden="true">▼</span>
+    </label>
+  </div>
+
+  <div class="glass controls hidden" id="powerRow">
+    <label class="ctl">
+      <span class="icon" aria-hidden="true">⚡</span>
+      <select id="powerSelect" aria-label="Potencia de carga"></select>
       <span class="caret" aria-hidden="true">▼</span>
     </label>
   </div>
@@ -546,6 +558,14 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
       Las propias gasolineras están obligadas a comunicarle sus precios, así que la fuente es oficial y cubre todas las de España.</p>
     <p>Se descargan <b>tres veces al día</b>: sobre las 00:00, las 08:00 y las 16:00 en invierno (una hora más tarde en verano).
       Puede haber algún desfase si una gasolinera cambia el precio entre medias. Todos los precios son en euros por litro, con impuestos.</p>
+
+    <h3>Puntos de recarga eléctrica</h3>
+    <p>Al elegir <b>Eléctrico</b> en el selector se muestran los puntos de recarga de España con su precio de la energía en <b>€/kWh</b> (IVA incluido).
+      Los datos vienen del <a href="https://www.mapareve.es" target="_blank" rel="noopener">Mapa Reve</a>
+      (Ministerio para la Transición Ecológica y Red Eléctrica) y se actualizan una vez al día.
+      El precio que ves es el <b>más bajo entre los conectores</b> del punto (o de la potencia que elijas); en la ficha tienes el detalle de cada conector.
+      Algunos operadores cobran además una cantidad fija por sesión o por tiempo, y el precio final puede depender de tu contrato o de la hora.
+      Los puntos sin tarifa publicada no aparecen en el mapa.</p>
 
     <h3>Qué estás viendo</h3>
     <ul>
@@ -596,8 +616,13 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
       <span class="label">Horario</span>
       <span id="modalSchedule"></span>
     </div>
-    <div class="prices-title">Precios</div>
+    <div class="info hidden" id="modalEvRow">
+      <span class="label">Puntos de carga</span>
+      <span id="modalEvInfo" style="font-weight:600;text-align:right"></span>
+    </div>
+    <div class="prices-title" id="modalPricesTitle">Precios</div>
     <div class="prices" id="modalPrices"></div>
+    <div class="chart-note hidden" id="modalNote"></div>
     <div class="links">
       <a id="btnGoogle" class="google" href="#" target="_blank" rel="noopener">Google Maps</a>
       <a id="btnApple" class="apple" href="#" target="_blank" rel="noopener">Apple Maps</a>
@@ -629,8 +654,40 @@ const FUEL_NAMES = {
   gasoleoA: "Gasóleo A",
   gasoleoPremium: "Gasóleo Premium",
   glp: "GLP",
-  gnc: "GNC"
+  gnc: "GNC",
+  electrico: "Eléctrico (€/kWh)"
 };
+const EV_URL = "/data/recarga.json";
+// Los puntos de recarga se muestran por operador; los pequeños caen en "Otros"
+const EV_GROUPS = [
+  ["Endesa X Way", ["ENDESA"]],
+  ["Iberdrola", ["IBERDROLA"]],
+  ["Repsol", ["REPSOL"]],
+  ["Tesla", ["TESLA"]],
+  ["Etecnic", ["ETECNIC"]],
+  ["Charging Together", ["CHARGING TOGETHER"]],
+  ["Electromaps", ["ELECTROMAPS"]],
+  ["Zunder / EasyCharger", ["ZUNDER", "EASYCHAR"]],
+  ["Acciona", ["ACCIONA"]],
+  ["Galp", ["GALP"]],
+  ["EDP", ["EDP"]],
+  ["Wenea", ["WENEA"]],
+  ["Eranovum", ["ERANOVUM"]],
+  ["TotalEnergies", ["TOTALENERGIES"]],
+  ["Fenie Energía", ["FENIE"]],
+  ["Plenoil", ["PLENOIL"]],
+  ["Qwello", ["QWELLO"]],
+  ["Punto Recargas", ["PUNTO RECARGAS"]],
+  ["Moeve / Cepsa", ["MOEVE", "CEPSA"]]
+];
+// Clases de potencia por conector: [desde kW (incluido), hasta kW (excluido)]
+const POWER_CLASSES = {
+  lenta: { label: "Lenta · menos de 22 kW", range: [0, 22] },
+  semi: { label: "Semirrápida · 22–49 kW", range: [22, 50] },
+  rapida: { label: "Rápida · 50–149 kW", range: [50, 150] },
+  ultra: { label: "Ultrarrápida · 150 kW o más", range: [150, Infinity] }
+};
+const EV_MAX_PRICE = 2; // €/kWh: por encima es un error de datos
 
 // Marcas que se muestran por separado. Todo lo que no encaje cae en "Otros".
 const BRAND_RULES = [
@@ -715,6 +772,7 @@ function saveFuelCookie() {
 let map = null;
 let stations = [];       // estaciones con marca normalizada
 let updatedAt = null;
+let evUpdatedAt = null;
 let fuel = readFuelCookie() || "gasolina95";
 let brandFilter = "ALL";
 let userLoc = null;      // { lat, lng }
@@ -725,6 +783,10 @@ let markerById = new Map(); // id de estación -> marcador en el mapa
 const PIN_MARGIN = 0.35;
 let pinById = new Map(); // id de estación -> botón del pin
 let stationById = new Map(); // id de estación -> estación
+let chargers = [];           // puntos de recarga (se cargan al elegir "Eléctrico")
+let evById = new Map();
+let chargersLoaded = false;
+let powerFilter = "ALL";
 let currentEntries = [];  // resultado actual (zona o radio)
 let currentScale = null;  // { min, med, max } del resultado actual
 let pendingPulseId = null; // gasolinera a señalar cuando se pinten los pines
@@ -746,11 +808,57 @@ function distKm(lat1, lon1, lat2, lon2) {
 }
 
 // 1,09⁹ €: dos decimales grandes y el tercero pequeño arriba (sin redondear, para no engañar)
-function priceHtml(p) {
+function priceHtml(p, unit = "€") {
   const s = p.toFixed(3);                          // "1.099"
   const main = s.slice(0, -1).replace(".", ",");   // "1,09"
   const last = s.slice(-1);                        // "9"
-  return `${main}<sup>${last}</sup>&nbsp;€`;
+  return `${main}<sup>${last}</sup>&nbsp;${unit}`;
+}
+
+// ¿Está elegido "Eléctrico"? Cambia de qué lista salen los datos y en qué unidad.
+function isEV() {
+  return fuel === "electrico";
+}
+
+function unitLabel() {
+  return isEV() ? "€/kWh" : "€";
+}
+
+// Precio con el que se pinta, ordena y colorea una estación
+function priceOf(s) {
+  return isEV() ? s.pv : s.precios[fuel];
+}
+
+function fmtKw(kw) {
+  return String(kw).replace(".", ",");
+}
+
+// Precio de un punto de recarga: el más bajo entre sus conectores de la potencia elegida
+function computeEvPrice(s) {
+  const range = powerFilter === "ALL" ? null : POWER_CLASSES[powerFilter].range;
+  let best = null;
+  for (const c of s.conectores) {
+    if (c.precio === null || c.precio > EV_MAX_PRICE) continue;
+    if (range && (c.kw < range[0] || c.kw >= range[1])) continue;
+    if (best === null || c.precio < best) best = c.precio;
+  }
+  return best;
+}
+
+function recomputeEvPrices() {
+  chargers.forEach((s) => { s.pv = computeEvPrice(s); });
+}
+
+function evGroup(name) {
+  const t = (name || "").toUpperCase();
+  for (const [group, keys] of EV_GROUPS) {
+    if (keys.some((k) => new RegExp("(^|[^A-ZÁÉÍÓÚÑ0-9])" + k).test(t))) return group;
+  }
+  return null;
+}
+
+function titleCase(txt) {
+  return txt.toLowerCase().replace(/(^|[\s(\/-])([a-záéíóúñü])/g, (m, sep, c) => sep + c.toUpperCase());
 }
 
 function fmtPlain(p) {
@@ -884,16 +992,74 @@ function buildFuelSelect() {
   sel.innerHTML = "";
   Object.entries(FUEL_NAMES).forEach(([value, label]) => sel.add(new Option(label, value)));
   sel.value = fuel;
-  sel.addEventListener("change", () => {
+  sel.addEventListener("change", async () => {
+    const previous = fuel;
     fuel = sel.value;
+    if (isEV() && !(await ensureChargers())) {
+      fuel = previous;
+      sel.value = previous;
+      hideLoader();
+      showNotice("No se pudieron cargar los puntos de recarga");
+      return;
+    }
     saveFuelCookie();
+    onModeChange();
     refresh();
   });
 }
 
+// Descarga (una sola vez) los puntos de recarga
+async function ensureChargers() {
+  if (chargersLoaded) return true;
+  showLoader("Cargando puntos de recarga…");
+  try {
+    const res = await fetch(EV_URL, { cache: "no-cache" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const json = await res.json();
+    chargers = json.estaciones.map((s) => {
+      const grupo = evGroup(s.rotulo);
+      const limpio = (s.rotulo || "").replace(/\s*\([^)]*\)\s*/g, " ").trim();
+      return { ...s, grupo: grupo || OTHERS, marca: grupo || titleCase(limpio) || "Operador desconocido" };
+    });
+    evById = new Map(chargers.map((s) => [s.id, s]));
+    recomputeEvPrices();
+    evUpdatedAt = json.fechaActualizacion;
+    chargersLoaded = true;
+    hideLoader();
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+// Al pasar de gasolineras a puntos de recarga (o al revés) cambian los filtros y los textos
+function onModeChange() {
+  brandFilter = "ALL";
+  powerFilter = "ALL";
+  buildBrandSelect();
+  buildPowerSelect();
+  $("powerRow").classList.toggle("hidden", !isEV());
+  $("brandIcon").textContent = isEV() ? "🔌" : "⛽";
+  $("brandSelect").setAttribute("aria-label", isEV() ? "Operador" : "Marca");
+}
+
+function buildPowerSelect() {
+  const sel = $("powerSelect");
+  sel.innerHTML = "";
+  sel.add(new Option("Cualquier potencia", "ALL"));
+  Object.entries(POWER_CLASSES).forEach(([k, v]) => sel.add(new Option(v.label, k)));
+  sel.value = powerFilter;
+}
+
+$("powerSelect").addEventListener("change", (e) => {
+  powerFilter = e.target.value;
+  recomputeEvPrices();
+  refresh();
+});
+
 // Quita del selector los combustibles que no vende ninguna gasolinera de España (p. ej. GNC)
 function limitFuelsToAvailable() {
-  const available = Object.keys(FUEL_NAMES).filter((f) => stations.some((s) => s.precios[f] > 0));
+  const available = Object.keys(FUEL_NAMES).filter((f) => f === "electrico" || stations.some((s) => s.precios[f] > 0));
   const sel = $("fuelSelect");
   sel.innerHTML = "";
   available.forEach((f) => sel.add(new Option(FUEL_NAMES[f], f)));
@@ -906,9 +1072,19 @@ function limitFuelsToAvailable() {
 
 function buildBrandSelect() {
   const sel = $("brandSelect");
+  sel.innerHTML = "";
+  if (isEV()) {
+    const count = new Map();
+    chargers.forEach((s) => count.set(s.grupo, (count.get(s.grupo) || 0) + 1));
+    const names = EV_GROUPS.map(([name]) => name).filter((n) => count.has(n))
+      .sort((a, b) => count.get(b) - count.get(a)).concat(count.has(OTHERS) ? [OTHERS] : []);
+    sel.add(new Option("Todos los operadores", "ALL"));
+    names.forEach((n) => sel.add(new Option(n, n)));
+    sel.value = brandFilter;
+    return;
+  }
   const present = new Set(stations.map((s) => s.marca));
   const names = BRAND_RULES.map(([name]) => name).concat(OTHERS);
-  sel.innerHTML = "";
   sel.add(new Option("Todas las marcas", "ALL"));
   names.filter((n) => present.has(n)).forEach((n) => sel.add(new Option(n, n)));
   sel.value = brandFilter;
@@ -922,6 +1098,11 @@ $("brandSelect").addEventListener("change", (e) => {
 // ---------- Filtrado y pintado ----------
 
 function candidates() {
+  if (isEV()) {
+    return chargers.filter((s) =>
+      s.pv !== null && (brandFilter === "ALL" || s.grupo === brandFilter)
+    );
+  }
   return stations.filter((s) =>
     s.precios[fuel] !== null && (brandFilter === "ALL" || s.marca === brandFilter)
   );
@@ -1006,14 +1187,14 @@ function renderExtremes(entries) {
   let cheap = entries[0].s;
   let exp = entries[0].s;
   entries.forEach(({ s }) => {
-    if (s.precios[fuel] < cheap.precios[fuel]) cheap = s;
-    if (s.precios[fuel] > exp.precios[fuel]) exp = s;
+    if (priceOf(s) < priceOf(cheap)) cheap = s;
+    if (priceOf(s) > priceOf(exp)) exp = s;
   });
   extremeStations = { cheap, exp };
 
-  $("cheapPrice").innerHTML = priceHtml(cheap.precios[fuel]);
+  $("cheapPrice").innerHTML = priceHtml(priceOf(cheap), unitLabel());
   $("cheapInfo").textContent = `Barata · ${cheap.marca} · ${cheap.municipio}`;
-  $("expPrice").innerHTML = priceHtml(exp.precios[fuel]);
+  $("expPrice").innerHTML = priceHtml(priceOf(exp), unitLabel());
   $("expInfo").textContent = `Cara · ${exp.marca} · ${exp.municipio}`;
   box.classList.remove("hidden");
 }
@@ -1022,7 +1203,7 @@ function renderExtremes(entries) {
 function renderList(entries, scale) {
   const box = $("list");
   box.innerHTML = "";
-  const sorted = entries.slice().sort((a, b) => a.s.precios[fuel] - b.s.precios[fuel]);
+  const sorted = entries.slice().sort((a, b) => priceOf(a.s) - priceOf(b.s));
   if (!sorted.length) {
     const empty = document.createElement("div");
     empty.className = "row-dist";
@@ -1035,10 +1216,10 @@ function renderList(entries, scale) {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "row-item";
-    row.style.background = priceColor(s.precios[fuel], scale, COLOR_ROW);
+    row.style.background = priceColor(priceOf(s), scale, COLOR_ROW);
     const price = document.createElement("span");
     price.className = "row-price";
-    price.innerHTML = priceHtml(s.precios[fuel]);
+    price.innerHTML = priceHtml(priceOf(s), unitLabel());
     const info = document.createElement("span");
     info.className = "row-info";
     const name = document.createElement("span");
@@ -1046,7 +1227,7 @@ function renderList(entries, scale) {
     name.textContent = `${s.marca} · ${s.municipio}`;
     const dist = document.createElement("span");
     dist.className = "row-dist";
-    dist.textContent = `${d.toFixed(1).replace(".", ",")} km`;
+    dist.textContent = `${d.toFixed(1).replace(".", ",")} km` + (s.potenciaMax ? ` · hasta ${fmtKw(s.potenciaMax)} kW` : "");
     info.append(name, dist);
     row.append(price, info);
     row.addEventListener("click", () => focusStation(s));
@@ -1055,7 +1236,7 @@ function renderList(entries, scale) {
 }
 
 function renderEntries(entries) {
-  const prices = entries.map((x) => x.s.precios[fuel]);
+  const prices = entries.map((x) => priceOf(x.s));
   const min = prices.length ? Math.min(...prices) : null;
   const max = prices.length ? Math.max(...prices) : null;
   currentScale = { min, med: median(prices), max };
@@ -1068,8 +1249,9 @@ function renderEntries(entries) {
   // La lista solo se ve en escritorio; en móvil no la construimos para no gastar memoria
   if (isDesktop()) renderList(entries, currentScale);
   else $("list").innerHTML = "";
-  $("count").textContent = `Gasolineras: ${entries.length}`;
-  $("status").textContent = updatedAt ? `Últ. act. ${formatUpdated(updatedAt)}` : "";
+  $("count").textContent = (isEV() ? "Puntos de recarga: " : "Gasolineras: ") + entries.length;
+  const stamp = isEV() ? evUpdatedAt : updatedAt;
+  $("status").textContent = stamp ? `Últ. act. ${formatUpdated(stamp)}` : "";
 }
 
 // Puntos de color (capa del propio mapa, aguanta miles sin problema)
@@ -1080,7 +1262,7 @@ function updateDots() {
     type: "FeatureCollection",
     features: currentEntries.map(({ s }) => ({
       type: "Feature",
-      properties: { id: s.id, color: priceColor(s.precios[fuel], currentScale, COLOR_DOT) },
+      properties: { id: s.id, color: priceColor(priceOf(s), currentScale, COLOR_DOT) },
       geometry: { type: "Point", coordinates: [s.lon, s.lat] }
     }))
   });
@@ -1104,7 +1286,7 @@ function updatePins() {
     clearMarkers();
     if (!dotsHintShown) {
       dotsHintShown = true;
-      showNotice("Acércate para ver los precios de cada gasolinera");
+      showNotice(isEV() ? "Acércate para ver los precios de cada punto de recarga" : "Acércate para ver los precios de cada gasolinera");
     }
     return;
   }
@@ -1129,7 +1311,7 @@ function updatePins() {
   const { min, max } = currentScale;
   wanted.forEach((s, id) => {
     if (markerById.has(id)) return;
-    const price = s.precios[fuel];
+    const price = priceOf(s);
     let cls = "";
     if (price === min) cls = "cheap";
     else if (price === max && max !== min) cls = "exp";
@@ -1243,7 +1425,7 @@ function addAreaLayers() {
   });
   map.on("click", "stations-dots", (e) => {
     const f = e.features && e.features[0];
-    const st = f && stationById.get(f.properties.id);
+    const st = f && (isEV() ? evById : stationById).get(f.properties.id);
     if (st) openModal(st);
   });
   map.on("mouseenter", "stations-dots", () => { map.getCanvas().style.cursor = "pointer"; });
@@ -1316,7 +1498,12 @@ async function loadData() {
     statsCache = null;
     updatedAt = json.fechaActualizacion;
     limitFuelsToAvailable();
-    buildBrandSelect();
+    if (isEV() && !(await ensureChargers())) {
+      fuel = "gasolina95";
+      $("fuelSelect").value = fuel;
+      showNotice("No se pudieron cargar los puntos de recarga");
+    }
+    onModeChange();
     hideLoader();
     refresh();
   } catch (err) {
@@ -1338,18 +1525,63 @@ function mapsQuery(s) {
   return [s.rotulo, cleanAddress(s.direccion), s.municipio].filter(Boolean).join(", ");
 }
 
+// Ficha de un punto de recarga: un cuadro por tipo de conector y potencia
+function renderChargerPrices(s, list) {
+  $("modalPricesTitle").textContent = "Conectores y precios";
+  const sorted = s.conectores.slice().sort((a, b) => b.kw - a.kw || a.tipo.localeCompare(b.tipo));
+  sorted.forEach((c) => {
+    const box = document.createElement("div");
+    box.className = "price" + (c.precio !== null && c.precio === s.pv ? " selected" : "");
+    const label = document.createElement("span");
+    label.textContent = `${c.tipo} · ${fmtKw(c.kw)} kW` + (c.n > 1 ? ` · ×${c.n}` : "");
+    const value = document.createElement("b");
+    if (c.precio === null || c.precio > EV_MAX_PRICE) {
+      value.innerHTML = `<span class="na">Precio no disponible</span>`;
+    } else if (c.precio === 0) {
+      value.innerHTML = `<span class="free">Gratis</span>`;
+    } else if (c.precioMin !== null && c.precioMin < c.precio) {
+      value.innerHTML = `${fmtPlain(c.precioMin).replace(" €", "")}–${fmtPlain(c.precio).replace(" €", "")}&nbsp;€/kWh`;
+    } else {
+      value.innerHTML = priceHtml(c.precio, "€/kWh");
+    }
+    box.append(label, value);
+    const extras = [];
+    if (c.precio !== null && c.fijo > 0) extras.push(`+ ${c.fijo.toFixed(2).replace(".", ",")} € por sesión`);
+    if (c.precio !== null && c.tiempo) extras.push("+ cobro por tiempo");
+    if (c.precio !== null && c.precioMin !== null && c.precioMin < c.precio) extras.push("según tarifa u horario");
+    if (extras.length) {
+      const small = document.createElement("small");
+      small.textContent = extras.join(" · ");
+      box.appendChild(small);
+    }
+    list.appendChild(box);
+  });
+}
+
 function openModal(s) {
+  const ev = Boolean(s.conectores);
   $("modalTitle").textContent = s.marca;
   $("modalAddress").textContent = [s.direccion, s.municipio, s.provincia].filter(Boolean).join(", ");
 
-  const sched = scheduleStatus(s.horario);
+  const sched = ev
+    ? (s.horario === "24 horas" ? { open: true, text: "Abierto 24 horas" } : { open: null, text: "Horario no especificado" })
+    : scheduleStatus(s.horario);
+  $("modalEvRow").classList.toggle("hidden", !ev);
+  $("modalNote").classList.toggle("hidden", !ev);
+  if (ev) {
+    $("modalEvInfo").textContent = `${s.puntos} · hasta ${fmtKw(s.potenciaMax)} kW`;
+    $("modalNote").textContent = "Precios con IVA según el Mapa Reve (MITECO y Red Eléctrica). Pueden variar según tu contrato o la hora.";
+  } else {
+    $("modalPricesTitle").textContent = "Precios";
+  }
   const schedEl = $("modalSchedule");
   schedEl.textContent = sched.text;
   schedEl.className = sched.open === true ? "open" : sched.open === false ? "closed" : "";
 
   const list = $("modalPrices");
   list.innerHTML = "";
-  Object.entries(s.precios).forEach(([key, val]) => {
+  if (ev) renderChargerPrices(s, list);
+  else Object.entries(s.precios).forEach(([key, val]) => {
     if (val === null) return;
     const box = document.createElement("div");
     box.className = "price" + (key === fuel ? " selected" : "");
@@ -1438,6 +1670,12 @@ function factButton(cls, tag, priceText, s) {
 // Lleva a una gasolinera de cualquier parte de España y abre su ficha
 function goToStation(s) {
   closeInfo();
+  if (isEV()) {
+    fuel = Object.keys(s.precios).find((f) => s.precios[f] > 0) || "gasolina95";
+    $("fuelSelect").value = fuel;
+    saveFuelCookie();
+    onModeChange();
+  }
   view = { mode: "bounds", center: null };
   $("searchArea").classList.add("hidden");
   map.once("moveend", refresh);
