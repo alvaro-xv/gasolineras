@@ -1,0 +1,30 @@
+name: Informe de la API de Mapa Reve
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos
+  cancel-in-progress: false
+
+jobs:
+  informe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Consultar la API de Reve
+        env:
+          REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
+        run: node scripts/reve-informe.mjs
+      - name: Guardar el informe
+        run: |
+          git config user.name "actualizador-precios"
+          git config user.email "actions@users.noreply.github.com"
+          git add informes/reve-muestra.md
+          git diff --cached --quiet || (git commit -m "Informe de la API de Mapa Reve" && git pull --rebase && git push)
