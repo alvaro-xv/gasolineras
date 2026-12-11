@@ -1,7 +1,9 @@
 // Descarga y normaliza las gasolineras del Ministerio (compartido por los scripts)
 
-// Se prueban en orden. La primera es la dirección nueva del servicio.
+// Se prueban en orden: primero el intermediario de Cloudflare y luego el Ministerio directo.
 const URLS_MINISTERIO = [
+  // Intermediario en Cloudflare (functions/api/ministerio.js): GitHub no llega al Ministerio
+  "https://mapfuel.pages.dev/api/ministerio?ruta=EstacionesTerrestres/",
   "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/",
   "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
 ];
