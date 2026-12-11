@@ -1,0 +1,34 @@
+name: Actualizar puntos de recarga
+
+on:
+  schedule:
+    # Cada día a las 05:17 hora de Madrid en invierno (04:17 UTC)
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos
+  cancel-in-progress: false
+
+jobs:
+  recarga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Descargar puntos de recarga y tarifas
+        env:
+          REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
+        run: node scripts/actualizar-recarga.mjs
+      - name: Guardar cambios
+        run: |
+          git config user.name "actualizador-precios"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/recarga.json
+          git diff --cached --quiet || (git commit -m "Actualiza puntos de recarga" && git pull --rebase && git push)
