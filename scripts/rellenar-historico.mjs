@@ -4,8 +4,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 
 const HISTORICO = "public/data/historico.json";
-const BASE =
-  "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/";
+// Primero el intermediario de Cloudflare (GitHub no llega al Ministerio) y luego el Ministerio directo
+const ORIGENES = [
+  (f) => "https://mapfuel.pages.dev/api/ministerio?ruta=EstacionesTerrestresHist/" + f,
+  (f) => "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/" + f,
+];
 const DIAS_ATRAS = Number(process.argv[2] || 14);
 
 const CAMPOS = {
@@ -40,8 +43,8 @@ const formatos = [
 ];
 
 async function descargarDia(fecha) {
-  for (const formato of formatos) {
-    const url = BASE + formato(fecha);
+  for (const formato of formatos) for (const origen of ORIGENES) {
+    const url = origen(formato(fecha));
     try {
       const res = await fetch(url, {
         signal: AbortSignal.timeout(180000),
