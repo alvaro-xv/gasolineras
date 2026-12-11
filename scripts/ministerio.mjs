@@ -45,8 +45,10 @@ async function descargarJson() {
         console.log(`Datos descargados de ${host} (ronda ${ronda})`);
         return raw;
       } catch (error) {
-        errores.push(`${host}: ${error.message}`);
-        console.warn(`Ronda ${ronda}/${RONDAS} - ${host}: ${error.message}`);
+        const detalle = error.cause?.code || error.cause?.message || "";
+        const texto = detalle ? `${error.message} (${detalle})` : error.message;
+        errores.push(`${host}: ${texto}`);
+        console.warn(`Ronda ${ronda}/${RONDAS} - ${host}: ${texto}`);
       }
     }
     if (ronda < RONDAS) {
