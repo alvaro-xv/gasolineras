@@ -1,0 +1,41 @@
+name: Probar conexión con el Ministerio
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: IP y DNS del runner
+        run: |
+          echo "IP pública del runner:"; curl -sS --max-time 20 https://api.ipify.org; echo
+          echo "--- DNS energia.serviciosmin.gob.es"; getent ahosts energia.serviciosmin.gob.es || true
+          echo "--- DNS sedeaplicaciones.minetur.gob.es"; getent ahosts sedeaplicaciones.minetur.gob.es || true
+
+      - name: Probar las dos URL del Ministerio (IPv4 e IPv6)
+        run: |
+          probar() {
+            echo; echo "=== $1  [$2]"
+            curl -sS "$2" --connect-timeout 60 --max-time 100 \
+              -H "Accept: application/json" -H "User-Agent: Mozilla/5.0" \
+              -o /tmp/salida.bin \
+              -w "HTTP %{http_code} · conexión %{time_connect}s · total %{time_total}s · %{size_download} bytes · IP %{remote_ip}\n" \
+              || echo "FALLO (código curl $?)"
+            head -c 200 /tmp/salida.bin 2>/dev/null; echo
+          }
+          NUEVO=https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes
+          VIEJO=https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes
+          for IPV in -4 -6; do
+            probar "nuevo provincias $IPV" "$IPV $NUEVO/Listados/Provincias/"
+            probar "nuevo estaciones $IPV" "$IPV $NUEVO/EstacionesTerrestres/"
+          done
+          probar "viejo estaciones -4" "-4 $VIEJO/EstacionesTerrestres/"
+
+      - name: Fuente alternativa (preciosgasolina.es, solo comprobar que responde)
+        run: |
+          curl -sS --max-time 60 -o /tmp/alt.csv \
+            -w "HTTP %{http_code} · %{size_download} bytes · total %{time_total}s\n" \
+            https://preciosgasolina.es/datos/gasolineras-hoy.csv || echo "FALLO"
+          head -c 300 /tmp/alt.csv; echo
