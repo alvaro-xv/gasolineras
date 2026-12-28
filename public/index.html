@@ -45,7 +45,7 @@ body {
 button, select { font: inherit; color: inherit; }
 .hidden { display: none !important; }
 
-/* Controles del mapa (zoom y atribución) con el mismo aspecto de cristal */
+/* Controles del mapa (zoom y ubicación) con el mismo aspecto de cristal */
 .maplibregl-ctrl-group {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)), rgba(24, 24, 28, 0.62) !important;
   -webkit-backdrop-filter: blur(14px) saturate(1.5);
@@ -59,23 +59,7 @@ button, select { font: inherit; color: inherit; }
 .maplibregl-ctrl-group button + button { border-top: 1px solid rgba(255, 255, 255, 0.14) !important; }
 .maplibregl-ctrl-group button:hover { background: rgba(255, 255, 255, 0.12) !important; }
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
-.maplibregl-ctrl-attrib.maplibregl-compact {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)), rgba(24, 24, 28, 0.62) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(1.5);
-  backdrop-filter: blur(14px) saturate(1.5);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px !important;
-  color: var(--muted);
-  font-size: 11px;
-}
-.maplibregl-ctrl-attrib a { color: var(--text) !important; }
-.maplibregl-ctrl-attrib-button { filter: invert(1); background-color: transparent !important; }
-.maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 2px 28px 2px 10px; }
-/* Móvil: el botón ⓘ va en el hueco entre los dos botones redondos de abajo */
-@media (max-width: 899px) {
-  .maplibregl-ctrl-bottom-left { left: 68px; right: 68px; bottom: calc(env(safe-area-inset-bottom, 0px) + 31px); }
-  .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0; }
-}
+.maplibregl-ctrl-group button.locate-ctrl { display: flex; align-items: center; justify-content: center; color: #fff; }
 /* Todo se coloca con position: absolute sobre el body, que mide lo mismo que la pantalla.
    Con position: fixed, iOS recorta los elementos a una zona más baja que la pantalla
    en las apps de inicio, y eso dejaba la franja de abajo. */
@@ -233,6 +217,26 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
 .row-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-dist { font-size: 11px; color: var(--muted); }
 
+/* Crédito del mapa: se ve al cargar y se retira solo (la licencia sigue en el botón i) */
+.credit-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 31px);
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+.credit-toast.show { opacity: 1; pointer-events: auto; }
+.credit-toast a { color: var(--text); }
+.has-zoom #locate { display: none !important; }
+
 .pill {
   position: absolute;
   left: 50%;
@@ -368,7 +372,21 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
   touch-action: pan-y;
 }
-.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: -20px; /* el padding de la hoja cuenta como zona de scroll */
+  z-index: 3;
+  margin: -20px -20px 0;
+  padding: 20px 20px 12px;
+  background: rgba(28, 28, 30, 0.96);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s;
+}
+.sheet.scrolled .sheet-head { border-bottom-color: rgba(255, 255, 255, 0.12); }
 .sheet-title { font-size: 19px; font-weight: 700; margin: 0; }
 .sheet-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
 .close {
@@ -437,7 +455,7 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
 .links a.apple { background: var(--blue); color: #fff; }
 
 /* Escritorio: panel a la izquierda con la lista y el mapa a pantalla completa */
-/* Botón de información: abajo a la izquierda (el de ubicación va a la derecha) */
+/* Botón de información: abajo a la izquierda en móvil y arriba a la derecha en escritorio (el de ubicación va a la derecha) */
 .round.info-btn {
   right: auto;
   left: 16px;
@@ -516,8 +534,8 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
 @media (min-width: 900px) {
   .top { top: 12px; left: 12px; right: auto; bottom: 12px; width: 380px; }
   .list { display: flex; }
-  .round { left: 464px; right: auto; }
-  .round.info-btn { left: 404px; }
+  .round.info-btn { left: auto; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 16px); bottom: auto; }
+  .credit-toast { left: calc(50% + 196px); bottom: 20px; }
   .pill { left: calc(50% + 196px); }
   .modal { align-items: center; }
 }
@@ -541,7 +559,7 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
       <span class="caret" aria-hidden="true"><svg width="11" height="7" viewBox="0 0 11 7" fill="none"><path d="M1 1.2l4.5 4.6L10 1.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     </label>
     <label class="ctl">
-      <span class="icon" aria-hidden="true">🏷️</span>
+      <span class="icon" aria-hidden="true">⛽</span>
       <select id="brandSelect" aria-label="Marca"></select>
       <span class="caret" aria-hidden="true"><svg width="11" height="7" viewBox="0 0 11 7" fill="none"><path d="M1 1.2l4.5 4.6L10 1.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     </label>
@@ -549,7 +567,7 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
 
   <div class="glass controls hidden" id="powerRow">
     <label class="ctl">
-      <span class="icon" aria-hidden="true">⚡</span>
+      <span class="icon" aria-hidden="true">🔌</span>
       <select id="powerSelect" aria-label="Potencia de carga"></select>
       <span class="caret" aria-hidden="true"><svg width="11" height="7" viewBox="0 0 11 7" fill="none"><path d="M1 1.2l4.5 4.6L10 1.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     </label>
@@ -573,6 +591,7 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
 <button id="searchArea" class="pill hidden" type="button">Buscar en esta zona</button>
 <button id="locate" class="glass round" type="button" aria-label="Centrar en mi ubicación">◎</button>
 <button id="infoBtn" class="glass round info-btn" type="button" aria-label="Información">i</button>
+<div id="mapCredit" class="glass credit-toast" role="note">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a></div>
 
 <div id="infoModal" class="modal hidden">
   <div class="sheet info-sheet" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
@@ -589,9 +608,8 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
       <a href="https://geoportalgasolineras.es" target="_blank" rel="noopener">Geoportal de Gasolineras</a>.
       Las propias gasolineras están obligadas a comunicarle sus precios, así que la fuente es oficial y cubre todas las de España.</p>
     <p>Se descargan <b>tres veces al día</b>: sobre las 00:00, las 08:00 y las 16:00 en invierno (una hora más tarde en verano).
-      Puede haber algún desfase si una gasolinera cambia el precio entre medias. Todos los precios son en euros por litro, con impuestos.</p>
-
-    <p>Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>.</p>
+      Puede haber algún desfase si una gasolinera cambia el precio entre medias. Todos los precios son en euros por litro, con impuestos.
+      «Gasóleo A+» es el gasóleo premium: el Ministerio lo publica como «Gasóleo Premium».</p>
 
     <h3>Puntos de recarga eléctrica</h3>
     <p>Al elegir <b>Eléctrico</b> en el selector se muestran los puntos de recarga de España con su precio de la energía en <b>€/kWh</b> (IVA incluido).
@@ -628,6 +646,13 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
     <div class="chips" id="chartChips"></div>
     <div id="chartBox"></div>
     <div class="avg-grid" id="avgGrid"></div>
+
+    <h3>Licencias y créditos</h3>
+    <p>Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
+      (datos bajo licencia <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">ODbL</a>) ·
+      estilo del mapa © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>.</p>
+    <p>Precios de combustibles: Ministerio para la Transición Ecológica y el Reto Demográfico.
+      Puntos de recarga: Mapa Reve (Ministerio y Red Eléctrica).</p>
   </div>
 </div>
 
@@ -690,13 +715,13 @@ const FUEL_NAMES = {
   gasolina95: "Gasolina 95",
   gasolina98: "Gasolina 98",
   gasoleoA: "Gasóleo A",
-  gasoleoPremium: "Gasóleo Premium",
+  gasoleoPremium: "Gasóleo A+",
   glp: "GLP",
   gnc: "GNC",
   electrico: "Eléctrico"
 };
 // Un emoji por tipo de combustible, solo para el selector
-const FUEL_EMOJI = { gasolina95: "⛽", gasolina98: "⛽", gasoleoA: "🛢️", gasoleoPremium: "🛢️", glp: "🔥", gnc: "💨", electrico: "🔌" };
+const FUEL_EMOJI = { gasolina95: "🩸", gasolina98: "🩸", gasoleoA: "🛢️", gasoleoPremium: "🛢️", glp: "💨", gnc: "🔥", electrico: "⚡" };
 const fuelLabel = (f) => `${FUEL_EMOJI[f] || ""} ${FUEL_NAMES[f]}`.trim();
 const EV_URL = "/data/recarga.json";
 // Los puntos de recarga se muestran por operador; los pequeños caen en "Otros"
@@ -2099,26 +2124,47 @@ map = new maplibregl.Map({
   pitchWithRotate: false,
   touchPitch: false,
   maxPitch: 0,
-  attributionControl: false // se añade abajo, plegada, para colocarla según el dispositivo
+  attributionControl: false // el crédito va en #mapCredit y la licencia en el modal i
 });
 map.touchZoomRotate.disableRotation(); // el mapa siempre mira al norte
 
 // En móvil no ponemos botones de zoom: se hace con los dedos
 if (!window.matchMedia("(pointer: coarse)").matches) {
   map.addControl(new maplibregl.NavigationControl({ showCompass: false, visualizePitch: false }), "bottom-right");
+  // Los controles de abajo se apilan hacia arriba: el último añadido queda encima del zoom
+  class LocateControl {
+    onAdd() {
+      const box = document.createElement("div");
+      box.className = "maplibregl-ctrl maplibregl-ctrl-group";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "locate-ctrl";
+      b.setAttribute("aria-label", "Centrar en mi ubicación");
+      b.title = "Centrar en mi ubicación";
+      b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+      b.addEventListener("click", locate);
+      box.appendChild(b);
+      this._box = box;
+      return box;
+    }
+    onRemove() { this._box.remove(); }
+  }
+  map.addControl(new LocateControl(), "bottom-right");
+  document.body.classList.add("has-zoom"); // oculta el botón redondo de ubicación
 }
-// Atribución obligatoria de OpenStreetMap y CARTO: un botón ⓘ plegado.
-// Escritorio: arriba a la derecha (a la izquierda está el panel). Móvil: abajo a la izquierda.
-map.addControl(
-  new maplibregl.AttributionControl({ compact: true }),
-  window.matchMedia("(min-width: 900px)").matches ? "top-right" : "bottom-left"
-);
-// En móvil, plegada por defecto (MapLibre la abre sola); en escritorio se queda abierta
+// Crédito de OpenStreetMap y CARTO: se ve al cargar, se retira solo a los 6 s o al mover el mapa,
+// y la licencia completa queda en el botón i
+const mapCredit = $("mapCredit");
+let creditTimer = null;
+function hideCredit() {
+  clearTimeout(creditTimer);
+  mapCredit.classList.remove("show");
+}
 map.on("load", () => {
-  if (window.matchMedia("(min-width: 900px)").matches) return;
-  const a = document.querySelector(".maplibregl-ctrl-attrib");
-  if (a) { a.classList.remove("maplibregl-compact-show"); a.removeAttribute("open"); }
+  mapCredit.classList.add("show");
+  creditTimer = setTimeout(hideCredit, 6000);
 });
+map.on("movestart", (e) => { if (e.originalEvent) hideCredit(); });
 
 // Por si acaso se gira igualmente (gestos, teclado), lo devolvemos al norte
 map.on("rotate", () => {
@@ -2165,6 +2211,10 @@ $("expBtn").addEventListener("click", () => focusStation(extremeStations.exp));
 
 $("locate").addEventListener("click", locate);
 $("infoBtn").addEventListener("click", openInfo);
+// La cabecera de los modales queda fija; con scroll se le dibuja una línea inferior
+document.querySelectorAll(".sheet").forEach((sh) => {
+  sh.addEventListener("scroll", () => sh.classList.toggle("scrolled", sh.scrollTop > 4), { passive: true });
+});
 $("infoClose").addEventListener("click", closeInfo);
 $("infoModal").addEventListener("click", (e) => {
   if (e.target.id === "infoModal") closeInfo();
