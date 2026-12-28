@@ -541,6 +541,29 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
   .pill { left: calc(50% + 196px); }
   .modal { align-items: center; }
 }
+/* Efecto al pasar el ratón (solo en dispositivos con ratón; en el móvil táctil no hace falta) */
+.ctl, .extreme, .round, .pill, .close, .links a, .fact, .chip, .retry, .pin {
+  transition: background-color 0.15s, filter 0.15s, transform 0.15s;
+}
+@media (hover: hover) {
+  .ctl:hover { background: rgba(255, 255, 255, 0.17); }
+  .extreme:hover { background: rgba(255, 255, 255, 0.13); }
+  .round:hover {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08)), rgba(52, 52, 58, 0.7);
+    transform: scale(1.06);
+  }
+  .pill:hover { filter: brightness(1.12); transform: translateX(-50%) scale(1.03); }
+  .close:hover { background: rgba(255, 255, 255, 0.22); color: var(--text); }
+  .links a.google:hover { filter: brightness(0.92); }
+  .links a.apple:hover { filter: brightness(1.15); }
+  .fact:hover { background: rgba(255, 255, 255, 0.13); }
+  .chip:hover { background: rgba(255, 255, 255, 0.16); }
+  .chip.active:hover { background: var(--blue); filter: brightness(1.15); }
+  .retry:hover { filter: brightness(1.15); }
+  /* Pines de precio: crecen un poco y pasan al frente para poder pulsar el que se tapa con otro */
+  .pin:hover { transform: scale(1.12); filter: brightness(1.15); }
+  .pin-wrap:hover { z-index: 5; }
+}
 </style>
 </head>
 <body>
