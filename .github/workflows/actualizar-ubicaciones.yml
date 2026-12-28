@@ -25,9 +25,11 @@ jobs:
         run: node scripts/actualizar-ubicaciones.mjs
       - name: Regenerar estaciones con las ubicaciones corregidas
         run: node scripts/actualizar-precios.mjs
+      - name: Cruzar gasolineras y puntos de recarga (con las ubicaciones corregidas)
+        run: node scripts/cruzar.mjs
       - name: Guardar cambios
         run: |
           git config user.name "actualizador-precios"
           git config user.email "actions@users.noreply.github.com"
-          git add public/data/correcciones-auto.json public/data/estaciones.json public/data/historico.json
+          git add public/data/correcciones-auto.json public/data/estaciones.json public/data/historico.json public/data/cruce.json
           git diff --cached --quiet || (git commit -m "Corrige ubicaciones con OpenStreetMap" && git pull --rebase && git push)
