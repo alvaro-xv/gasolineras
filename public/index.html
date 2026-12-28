@@ -535,6 +535,8 @@ sup { font-size: 0.6em; vertical-align: top; line-height: 1; margin-left: 1px; }
   .top { top: 12px; left: 12px; right: auto; bottom: 12px; width: 380px; }
   .list { display: flex; }
   .round.info-btn { left: auto; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 16px); bottom: auto; }
+  /* Con ratón: del mismo tamaño y margen que los controles de zoom y ubicación */
+  .has-zoom .round.info-btn { width: 31px; height: 31px; font-size: 16px; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 10px); }
   .credit-toast { left: calc(50% + 196px); bottom: 20px; }
   .pill { left: calc(50% + 196px); }
   .modal { align-items: center; }
@@ -1631,6 +1633,32 @@ function operadorBonito(rotulo) {
   return evGroup(rotulo) || titleCase((rotulo || "").replace(/\s*\([^)]*\)\s*/g, " ").trim());
 }
 
+// Mapa Reve da cada poste como una ficha aparte (p. ej. "Estación bp Romica #1…#4"). Dentro de una gasolinera
+// las juntamos por operador: un solo bloque con tantos puntos como fichas y cada tipo de conector una vez.
+function groupChargersByOperator(list) {
+  const groups = new Map();
+  list.forEach((p) => {
+    const k = operadorBonito(p.rotulo);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(p);
+  });
+  return [...groups.values()].map((g) => {
+    if (g.length === 1) return g[0];
+    const seen = new Map();
+    g.forEach((p) => p.conectores.forEach((c) => {
+      const key = [c.tipo, c.kw, c.precio, c.precioMin, c.fijo, c.tiempo].join("|");
+      if (!seen.has(key)) seen.set(key, { ...c, n: 1 });
+    }));
+    return {
+      rotulo: g[0].rotulo,
+      puntos: g.length,
+      potenciaMax: Math.max(...g.map((p) => p.potenciaMax)),
+      conectores: [...seen.values()],
+      pv: null
+    };
+  });
+}
+
 // Un cuadro por tipo de conector y potencia. "destacar" marca el que da el precio mostrado en el mapa.
 function renderChargerPrices(s, list, destacar = true) {
   const sorted = s.conectores.slice().sort((a, b) => b.kw - a.kw || a.tipo.localeCompare(b.tipo));
@@ -1725,7 +1753,7 @@ function openModal(s) {
     renderFuelPrices(gas, extra, false);
   } else if (puntos.length) {
     $("modalExtraTitle").textContent = "Recarga eléctrica en esta gasolinera";
-    puntos.forEach((p) => {
+    groupChargersByOperator(puntos).forEach((p) => {
       const cab = document.createElement("div");
       cab.className = "price-group";
       cab.innerHTML = `<b></b> · ${p.puntos} ${p.puntos === 1 ? "punto" : "puntos"} · hasta ${fmtKw(p.potenciaMax)} kW`;
