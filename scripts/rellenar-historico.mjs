@@ -82,7 +82,9 @@ try {
 } catch {
   // Aún no existe
 }
-const existentes = new Set((historico.dias || []).map((d) => d.fecha));
+// Un día solo con datos eléctricos (lo guarda el script de recarga) sigue contando como "falta"
+const tieneGasolina = (d) => Object.keys(d.medias || {}).some((k) => !k.startsWith("electrico"));
+const existentes = new Set((historico.dias || []).filter(tieneGasolina).map((d) => d.fecha));
 
 let anadidos = 0;
 for (let i = DIAS_ATRAS; i >= 1; i--) {
@@ -100,6 +102,9 @@ for (let i = DIAS_ATRAS; i >= 1; i--) {
     console.warn(`  ${fecha}: no se pudo calcular ninguna media, se omite`);
     continue;
   }
+  const previo = historico.dias.find((d) => d.fecha === fecha);
+  for (const [k, v] of Object.entries(previo?.medias || {})) if (k.startsWith("electrico")) medias[k] = v;
+  historico.dias = historico.dias.filter((d) => d.fecha !== fecha);
   historico.dias.push({ fecha, medias });
   anadidos++;
   await dormir(2000);

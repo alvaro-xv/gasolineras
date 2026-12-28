@@ -1,7 +1,7 @@
 // Descarga los puntos de recarga y sus tarifas de la API pública de Mapa Reve
 // (MITECO y Red Eléctrica) y genera public/data/recarga.json.
 // La clave se lee de la variable de entorno REVE_API_KEY y no se escribe en ningún archivo.
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeFile, readFile, mkdir } from "node:fs/promises";
 
 const BASE = "https://www.mapareve.es/api/external/v1";
 const KEY = process.env.REVE_API_KEY;
@@ -11,6 +11,7 @@ if (!KEY) {
 }
 
 const SALIDA = "public/data/recarga.json";
+const HISTORICO = "public/data/historico.json";
 const POR_PAGINA = 100;        // máximo que admite la API
 const PARALELO = 3;            // peticiones simultáneas
 const MIN_UBICACIONES = 5000;  // si llegan menos, algo va mal y no se toca el archivo bueno
@@ -194,6 +195,66 @@ function procesarUbicaciones(lista) {
   }
 }
 
+// ---------- Estadísticas: resumen para la web y media diaria en el histórico ----------
+// Clases de potencia por conector (kW desde, kW hasta sin incluir). Las mismas que usa la web.
+const CLASES = {
+  lenta: [0, 22],
+  semi: [22, 50],
+  rapida: [50, 150],
+  ultra: [150, Infinity],
+};
+
+const media3 = (valores) => Math.round((valores.reduce((a, b) => a + b, 0) / valores.length) * 1000) / 1000;
+
+function precioClase(estacion, [desde, hasta]) {
+  const precios = estacion.conectores
+    .filter((c) => c.precio !== null && c.precio > 0 && c.kw >= desde && c.kw < hasta)
+    .map((c) => c.precio);
+  return precios.length ? Math.min(...precios) : null;
+}
+
+async function guardarResumenEHistorico(lista) {
+  const resumenDe = (s, precio) => ({
+    id: s.id, rotulo: s.rotulo, municipio: s.municipio, provincia: s.provincia, precio,
+  });
+  const conPrecio = lista.filter((s) => s.precios.electrico !== null && s.precios.electrico > 0);
+  if (!conPrecio.length) return;
+
+  let barata = conPrecio[0], cara = conPrecio[0];
+  for (const s of conPrecio) {
+    if (s.precios.electrico < barata.precios.electrico) barata = s;
+    if (s.precios.electrico > cara.precios.electrico) cara = s;
+  }
+  const porClase = {};
+  for (const [clave, rango] of Object.entries(CLASES)) {
+    const precios = lista.map((s) => precioClase(s, rango)).filter((p) => p !== null);
+    if (precios.length) porClase[clave] = { n: precios.length, media: media3(precios) };
+  }
+  const resumen = {
+    fechaActualizacion: new Date().toISOString(),
+    n: conPrecio.length,
+    media: media3(conPrecio.map((s) => s.precios.electrico)),
+    barata: resumenDe(barata, barata.precios.electrico),
+    cara: resumenDe(cara, cara.precios.electrico),
+    porClase,
+  };
+  await writeFile("public/data/recarga-resumen.json", JSON.stringify(resumen));
+
+  // Histórico: se añade la media de hoy al registro del día (sin tocar las de combustibles)
+  const fecha = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
+  let historico = { dias: [] };
+  try {
+    historico = JSON.parse(await readFile(HISTORICO, "utf8"));
+  } catch { /* aún no existe */ }
+  const dia = (historico.dias || []).find((d) => d.fecha === fecha) || { fecha, medias: {} };
+  dia.medias.electrico = resumen.media;
+  for (const [clave, d] of Object.entries(porClase)) dia.medias[`electrico_${clave}`] = d.media;
+  historico.dias = (historico.dias || []).filter((d) => d.fecha !== fecha).concat(dia)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  await writeFile(HISTORICO, JSON.stringify(historico));
+  console.log(`OK: resumen y media de hoy en el histórico (${resumen.media} €/kWh)`);
+}
+
 // ---------- Ejecución ----------
 try {
   console.log("Descargando tarifas...");
@@ -224,6 +285,8 @@ try {
     })
   );
   console.log(`OK: ${lista.length} ubicaciones, ${conPrecio} con precio (${Math.round((conPrecio / lista.length) * 100)} %)`);
+
+  await guardarResumenEHistorico(lista);
 } catch (error) {
   console.log(`::error::No se pudo actualizar la recarga eléctrica: ${error.message}`);
   process.exit(1);

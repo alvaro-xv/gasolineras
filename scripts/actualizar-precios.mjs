@@ -77,6 +77,9 @@ try {
 } catch {
   // Primera vez: aún no existe el archivo
 }
+// Las medias eléctricas las guarda el script de recarga: se conservan si ya hay datos de hoy
+const hoy = (historico.dias || []).find((d) => d.fecha === fecha);
+for (const [k, v] of Object.entries(hoy?.medias || {})) if (k.startsWith("electrico")) medias[k] = v;
 historico.dias = (historico.dias || [])
   .filter((d) => d.fecha !== fecha)
   .concat({ fecha, medias })
