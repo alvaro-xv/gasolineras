@@ -26,9 +26,11 @@ jobs:
         env:
           REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
         run: node scripts/actualizar-recarga.mjs
+      - name: Cruzar gasolineras y puntos de recarga
+        run: node scripts/cruzar.mjs
       - name: Guardar cambios
         run: |
           git config user.name "actualizador-precios"
           git config user.email "actions@users.noreply.github.com"
-          git add public/data/recarga.json
+          git add public/data/recarga.json public/data/recarga-resumen.json public/data/cruce.json public/data/historico.json
           git diff --cached --quiet || (git commit -m "Actualiza puntos de recarga" && git pull --rebase && git push)
